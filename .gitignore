@@ -5,3 +5,4 @@ config.yaml
 output/*
 assertion/*
 target/*
+.worktrees/
