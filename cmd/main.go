@@ -10,12 +10,19 @@ import (
 	"sql-executor/internal/executor"
 	"sql-executor/internal/output"
 	"sql-executor/pkg/logger"
+	"strings"
 )
 
 func main() {
-	// 允许通过命令行参数指定配置文件路径
+	// 允许通过命令行参数指定配置文件路径及执行模式
 	configPath := flag.String("config", "./config.yaml", "config file path")
+	execSQL := flag.String("e", "", "execute SQL statement and exit")
+	execFile := flag.String("f", "", "execute SQL script file and exit")
 	flag.Parse()
+
+	if *execSQL != "" && *execFile != "" {
+		log.Fatalf("Cannot specify both -e and -f")
+	}
 
 	// 加载配置：文件存在则读取，否则进入交互式配置
 	var cfg *config.Config
@@ -53,10 +60,19 @@ func main() {
 	writer := output.NewWriter(&cfg.Output)
 
 	// 创建执行器
-	executor := executor.NewSQLExecutor(db, writer, logger)
+	sqlExec := executor.NewSQLExecutor(db, writer, logger)
 
 	// 运行程序
-	if err := executor.Run(); err != nil {
-		logger.Fatal("Execution failed", err)
+	var runErr error
+	switch {
+	case *execSQL != "":
+		runErr = sqlExec.RunReader(strings.NewReader(*execSQL))
+	case *execFile != "":
+		runErr = sqlExec.RunFile(*execFile)
+	default:
+		runErr = sqlExec.Run()
+	}
+	if runErr != nil {
+		logger.Fatal("Execution failed", runErr)
 	}
 }

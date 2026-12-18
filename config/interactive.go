@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/peterh/liner"
+	"github.com/ergochat/readline"
 )
 
 var defaultPorts = map[string]string{
@@ -22,13 +22,22 @@ var validTypes = map[string]bool{
 
 // InteractiveSetup prompts the user for database connection info and returns a Config.
 func InteractiveSetup() (*Config, error) {
-	state := liner.NewLiner()
-	defer state.Close()
+	rl, err := readline.NewFromConfig(&readline.Config{
+		Prompt:                 "",
+		HistoryLimit:           -1,
+		DisableAutoSaveHistory: true,
+		InterruptPrompt:        "^C",
+		EOFPrompt:              "exit",
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer rl.Close()
 
 	fmt.Println("Config file not found. Starting interactive setup:")
 
 	// Database type
-	dbType, err := promptChoice(state, "Database type [mysql/oracle/pgsql]", "", func(v string) bool {
+	dbType, err := promptChoice(rl, "Database type [mysql/oracle/pgsql]", "", func(v string) bool {
 		return validTypes[v]
 	})
 	if err != nil {
@@ -36,13 +45,13 @@ func InteractiveSetup() (*Config, error) {
 	}
 
 	// Host
-	host, err := promptWithDefault(state, "Host", "127.0.0.1")
+	host, err := promptWithDefault(rl, "Host", "127.0.0.1")
 	if err != nil {
 		return nil, err
 	}
 
 	// Port
-	port, err := promptWithDefault(state, "Port", defaultPorts[dbType])
+	port, err := promptWithDefault(rl, "Port", defaultPorts[dbType])
 	if err != nil {
 		return nil, err
 	}
@@ -51,13 +60,13 @@ func InteractiveSetup() (*Config, error) {
 	}
 
 	// Username
-	username, err := promptRequired(state, "Username")
+	username, err := promptRequired(rl, "Username")
 	if err != nil {
 		return nil, err
 	}
 
 	// Password (masked)
-	password, err := promptPassword(state, "Password")
+	password, err := promptPassword(rl, "Password")
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +76,7 @@ func InteractiveSetup() (*Config, error) {
 	if dbType == "oracle" {
 		dbNameLabel = "Service name"
 	}
-	dbName, err := promptRequired(state, dbNameLabel)
+	dbName, err := promptRequired(rl, dbNameLabel)
 	if err != nil {
 		return nil, err
 	}
@@ -106,9 +115,9 @@ func buildDSN(dbType, username, password, host, port, dbName string) string {
 	}
 }
 
-func promptWithDefault(state *liner.State, label, defaultVal string) (string, error) {
-	prompt := fmt.Sprintf("%s [%s]: ", label, defaultVal)
-	val, err := state.Prompt(prompt)
+func promptWithDefault(rl *readline.Instance, label, defaultVal string) (string, error) {
+	rl.SetPrompt(fmt.Sprintf("%s [%s]: ", label, defaultVal))
+	val, err := rl.ReadLine()
 	if err != nil {
 		return "", err
 	}
@@ -119,9 +128,10 @@ func promptWithDefault(state *liner.State, label, defaultVal string) (string, er
 	return val, nil
 }
 
-func promptRequired(state *liner.State, label string) (string, error) {
+func promptRequired(rl *readline.Instance, label string) (string, error) {
 	for {
-		val, err := state.Prompt(label + ": ")
+		rl.SetPrompt(label + ": ")
+		val, err := rl.ReadLine()
 		if err != nil {
 			return "", err
 		}
@@ -133,9 +143,10 @@ func promptRequired(state *liner.State, label string) (string, error) {
 	}
 }
 
-func promptChoice(state *liner.State, label, defaultVal string, valid func(string) bool) (string, error) {
+func promptChoice(rl *readline.Instance, label, defaultVal string, valid func(string) bool) (string, error) {
 	for {
-		val, err := state.Prompt(label + ": ")
+		rl.SetPrompt(label + ": ")
+		val, err := rl.ReadLine()
 		if err != nil {
 			return "", err
 		}
@@ -150,8 +161,11 @@ func promptChoice(state *liner.State, label, defaultVal string, valid func(strin
 	}
 }
 
-func promptPassword(state *liner.State, label string) (string, error) {
-	val, err := state.PasswordPrompt(label + ": ")
+func promptPassword(rl *readline.Instance, label string) (string, error) {
+	pwCfg := rl.GeneratePasswordConfig()
+	pwCfg.Prompt = label + ": "
+	pwCfg.MaskRune = '*'
+	val, err := rl.ReadLineWithConfig(pwCfg)
 	if err != nil {
 		return "", err
 	}
